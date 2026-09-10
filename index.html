@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1A1A1A" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>대빵 인형 서랍장</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar" id="topbar" hidden>
+      <button class="icon-btn" id="backBtn" aria-label="뒤로">‹</button>
+      <h1 class="topbar-title">대빵오락실 웨스턴점</h1>
+      <button class="label-btn" id="searchBtn" hidden>검색</button>
+      <button class="label-btn" id="finishBtn" hidden>퇴근</button>
+    </header>
+
+    <main class="content" id="content"></main>
+
+    <footer class="bottombar" id="bottombar" hidden>
+      <button class="bottombar-main" id="homeBtn">메인메뉴</button>
+    </footer>
+  </div>
+
+  <!-- 우측 하단 버튼 (메인메뉴에서는 설정, 인형 목록에서는 보기 방식 전환) -->
+  <button class="fab" id="fab" hidden></button>
+
+  <!-- 메인메뉴 왼쪽 위: 사용 방법 다시 보기 -->
+  <button class="help-btn" id="helpBtn" hidden aria-label="사용 방법">?</button>
+
+  <!-- 확인 팝업 -->
+  <div class="modal-backdrop" id="modal" hidden>
+    <div class="modal">
+      <p class="modal-text" id="modalText"></p>
+      <div class="modal-buttons">
+        <button class="modal-btn" id="modalNo">아니오</button>
+        <button class="modal-btn primary" id="modalYes">예</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 사진: 카메라 / 앨범 고르기 -->
+  <div class="modal-backdrop" id="photoSheet" hidden>
+    <div class="modal">
+      <p class="modal-text">사진을 어떻게 넣을까요?</p>
+      <div class="sheet-buttons">
+        <button class="modal-btn primary" id="photoCamera">카메라로 촬영</button>
+        <button class="modal-btn" id="photoAlbum">앨범에서 등록</button>
+        <button class="modal-btn" id="photoCancel">취소</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 사진 선택용 (화면에는 보이지 않음) -->
+  <input type="file" id="imagePicker" accept="image/*" hidden />
+  <input type="file" id="cameraPicker" accept="image/*" capture="environment" hidden />
+
+  <!-- 최초 실행 / ? 버튼 사용 방법 -->
+  <div class="guide-backdrop" id="guide" hidden>
+    <div class="guide-card">
+      <p class="guide-step" id="guideStep"></p>
+      <h2 class="guide-title" id="guideTitle"></h2>
+      <p class="guide-body" id="guideBody"></p>
+      <div class="guide-buttons">
+        <button class="modal-btn" id="guideSkip">건너뛰기</button>
+        <button class="modal-btn primary" id="guideNext">다음</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="store.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
