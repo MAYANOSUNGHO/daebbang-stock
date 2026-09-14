@@ -59,6 +59,12 @@ function byName(a, b) {
 
 const ID_PREFIX = { large: 'L', medium: 'M', mini: 'S' };
 
+function seedPrice(categoryId, name) {
+  const table = (typeof SEED_PRICES === 'object' && SEED_PRICES) || {};
+  const byName = table[categoryId] || {};
+  return asPrice(byName[name]);
+}
+
 function buildSeed() {
   const list = [];
   for (const category of CATEGORIES) {
@@ -68,6 +74,7 @@ function buildSeed() {
         id: ID_PREFIX[category.id] + String(index + 1).padStart(3, '0'),
         category: category.id,
         name,
+        price: seedPrice(category.id, name),
       });
     });
   }
@@ -82,15 +89,17 @@ function mergeWithSaved(saved) {
   const seed = buildSeed();
   if (!Array.isArray(saved) || !saved.length) return seed;
 
-  const previousId = new Map(saved.map((d) => [nameKey(d), d.id]));
+  const previousByKey = new Map(saved.map((d) => [nameKey(d), d]));
   const used = new Set();
 
   const merged = seed.map((doll) => {
-    const previous = previousId.get(nameKey(doll));
-    let id = previous && !used.has(previous) ? previous : doll.id;
+    const previous = previousByKey.get(nameKey(doll));
+    let id = previous && !used.has(previous.id) ? previous.id : doll.id;
     while (used.has(id)) id = `${doll.id}_${Math.random().toString(36).slice(2, 5)}`;
     used.add(id);
-    return { ...doll, id };
+    // 설정에서 직접 고쳐 둔 단가가 있으면 그것을 지키고, 아직 0원이면 시트 단가를 넣는다.
+    const saved = asPrice(previous && previous.price);
+    return { ...doll, id, price: saved || doll.price };
   });
 
   // 설정에서 직접 추가한 인형은 그대로 남긴다.
@@ -129,6 +138,18 @@ if (!Array.isArray(savedDolls) || savedVersion !== SEED_VERSION) {
   } catch { /* 저장이 막힌 환경에서는 이번 실행 동안만 쓴다 */ }
 }
 
+(function ensurePrices() {
+  let changed = false;
+  dolls = dolls.map((doll) => {
+    const price = asPrice(doll.price);
+    if (doll.price === price) return doll;
+    changed = true;
+    return { ...doll, price };
+  });
+  if (!changed) return;
+  try { saveDolls(); } catch { /* 무시 */ }
+})();
+
 function newId() {
   return 'D' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 }
@@ -150,6 +171,11 @@ function saveGwanmul() {
 }
 
 function asCount(value) {
+  const n = Math.trunc(Number(value) || 0);
+  return n < 0 ? 0 : n;
+}
+
+function asPrice(value) {
   const n = Math.trunc(Number(value) || 0);
   return n < 0 ? 0 : n;
 }
@@ -275,8 +301,13 @@ const store = {
       });
   },
 
-  addDoll(name, categoryId) {
-    const doll = { id: newId(), category: categoryId, name: name.trim() };
+  addDoll(name, categoryId, price) {
+    const doll = {
+      id: newId(),
+      category: categoryId,
+      name: name.trim(),
+      price: asPrice(price),
+    };
     dolls.push(doll);
     saveDolls();
     return doll;
@@ -349,6 +380,41 @@ const store = {
     gwanmul = {};
     saveCounts();
     saveGwanmul();
+  },
+
+  price(id) {
+    const doll = store.doll(id);
+    return doll ? asPrice(doll.price) : 0;
+  },
+
+  setPrice(id, value) {
+    const doll = store.doll(id);
+    if (!doll) return;
+    doll.price = asPrice(value);
+    saveDolls();
+  },
+
+  // 오늘 관물대에 넣은 인형만
+  gwanmulDolls() {
+    const result = [];
+    for (const category of CATEGORIES) {
+      const items = dolls
+        .filter((d) => d.category === category.id && store.gwanmulCount(d.id))
+        .sort(byName)
+        .map((d) => {
+          const qty = store.gwanmulCount(d.id);
+          const price = store.price(d.id);
+          return { doll: d, qty, price, amount: qty * price };
+        });
+      if (items.length) result.push({ category, items });
+    }
+    return result;
+  },
+
+  gwanmulSpendTotal() {
+    return store.gwanmulDolls().reduce((sum, group) => (
+      sum + group.items.reduce((inner, item) => inner + item.amount, 0)
+    ), 0);
   },
 
   /* 메모: 퇴근해도 지우지 않는다 */
