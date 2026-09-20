@@ -27,7 +27,7 @@ const indexRail = document.getElementById('indexRail');
 const indexBubble = document.getElementById('indexBubble');
 
 const state = {
-  screen: 'home',   // home | categories | dolls | doll | search | checkout | gwanmulSpend | settings | addDoll | memo
+  screen: 'home',   // home | categories | dolls | doll | search | checkout | spend | gwanmulSpend | settings | addDoll | memo
   param: null,      // 카테고리 id 또는 인형 id
   viewMode: store.viewMode(),
   query: '',
@@ -74,7 +74,7 @@ function parentPath() {
   }
   if (state.screen === 'dolls') return 'categories';
   if (state.screen === 'search') return state.searchFrom === 'home' ? '' : 'categories';
-  if (state.screen === 'gwanmulSpend') return 'checkout';
+  if (state.screen === 'spend' || state.screen === 'gwanmulSpend') return 'checkout';
   if (state.screen === 'addDoll') return 'settings';
   return '';
 }
@@ -123,6 +123,9 @@ function applyHash() {
     state.param = param;
   } else if (head === 'doll' && store.doll(param)) {
     state.screen = 'doll';
+    state.param = param;
+  } else if (head === 'spend' && (param === 'large' || param === 'medium')) {
+    state.screen = 'spend';
     state.param = param;
   } else if (['categories', 'search', 'checkout', 'gwanmulSpend', 'settings', 'addDoll', 'memo'].includes(head)) {
     state.screen = head;
@@ -690,7 +693,15 @@ function renderCheckout() {
 
   content.append(el('h2', 'screen-title', '오늘 진열한 인형'));
 
-  const gwanBtn = el('button', 'wide-btn checkout-extra', '관물대 지출만 보기');
+  const largeBtn = el('button', 'wide-btn checkout-extra', '대형 지출 보기');
+  largeBtn.addEventListener('click', () => go('spend/large'));
+  content.append(largeBtn);
+
+  const mediumBtn = el('button', 'wide-btn checkout-extra', '중형 지출 보기');
+  mediumBtn.addEventListener('click', () => go('spend/medium'));
+  content.append(mediumBtn);
+
+  const gwanBtn = el('button', 'wide-btn checkout-extra', '관물대 지출 보기');
   gwanBtn.addEventListener('click', () => go('gwanmulSpend'));
   content.append(gwanBtn);
 
@@ -715,6 +726,35 @@ function renderCheckout() {
     }
     content.append(list);
   }
+}
+
+function renderSpendRows(items) {
+  const list = el('div', 'doll-list');
+  for (const { doll, qty, price, amount } of items) {
+    const row = el('div', 'doll-row static');
+    const info = el('div', 'info');
+    info.append(el('div', 'name', doll.name));
+    info.append(el('div', 'meta today', `${qty}개 × ${wonLabel(price)} = ${wonLabel(amount)}`));
+    row.append(info);
+    list.append(row);
+  }
+  content.append(list);
+}
+
+function renderDisplaySpend() {
+  const categoryId = state.param;
+  const name = store.categoryName(categoryId);
+  const items = store.displaySpendDolls(categoryId);
+
+  content.append(el('h2', 'screen-title', `${name} 지출`));
+
+  if (!items.length) {
+    content.append(el('p', 'empty', `오늘 진열한 ${name} 인형이 없습니다.`));
+    return;
+  }
+
+  renderSpendRows(items);
+  content.append(el('p', 'spend-total', `총 ${wonLabel(store.displaySpendTotal(categoryId))}`));
 }
 
 function renderGwanmulSpend() {
@@ -905,6 +945,7 @@ function render() {
   else if (state.screen === 'doll') renderDoll();
   else if (state.screen === 'search') renderSearch();
   else if (state.screen === 'checkout') renderCheckout();
+  else if (state.screen === 'spend') renderDisplaySpend();
   else if (state.screen === 'gwanmulSpend') renderGwanmulSpend();
   else if (state.screen === 'memo') renderMemo();
   else if (state.screen === 'settings') renderSettings();

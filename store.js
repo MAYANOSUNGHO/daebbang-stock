@@ -417,6 +417,22 @@ const store = {
     ), 0);
   },
 
+  // 오늘 진열대로 올린 개수(관물대 제외)로 대형/중형 지출을 계산한다.
+  displaySpendDolls(categoryId) {
+    return dolls
+      .filter((d) => d.category === categoryId && store.count(d.id))
+      .sort(byName)
+      .map((d) => {
+        const qty = store.count(d.id);
+        const price = store.price(d.id);
+        return { doll: d, qty, price, amount: qty * price };
+      });
+  },
+
+  displaySpendTotal(categoryId) {
+    return store.displaySpendDolls(categoryId).reduce((sum, item) => sum + item.amount, 0);
+  },
+
   /* 메모: 퇴근해도 지우지 않는다 */
 
   memo() {
