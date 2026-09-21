@@ -57,7 +57,7 @@ function byName(a, b) {
 
 /* ---------- 기본 목록 만들기 ---------- */
 
-const ID_PREFIX = { large: 'L', medium: 'M', mini: 'S' };
+const ID_PREFIX = { large: 'L', bigplus: 'B', medium: 'M', mini: 'S' };
 
 function seedPrice(categoryId, name) {
   const table = (typeof SEED_PRICES === 'object' && SEED_PRICES) || {};
@@ -309,6 +309,22 @@ const store = {
       price: asPrice(price),
     };
     dolls.push(doll);
+    saveDolls();
+    return doll;
+  },
+
+  // 같은 카테고리에 이름이 겹치는 인형이 있는지 (자기 자신은 뺀다)
+  nameTaken(name, categoryId, exceptId) {
+    const key = `${categoryId}|${String(name).trim()}`;
+    return dolls.some((d) => d.id !== exceptId && nameKey(d) === key);
+  },
+
+  updateDoll(id, { name, category, price }) {
+    const doll = store.doll(id);
+    if (!doll) return null;
+    if (typeof name === 'string' && name.trim()) doll.name = name.trim();
+    if (category && CATEGORIES.some((c) => c.id === category)) doll.category = category;
+    if (price !== undefined) doll.price = asPrice(price);
     saveDolls();
     return doll;
   },

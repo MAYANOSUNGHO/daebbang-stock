@@ -769,6 +769,26 @@ button.doll-row:active { background: var(--press); }
 
 .wide-btn.checkout-extra { margin: 0 0 16px; }
 
+.wide-btn.danger { margin-top: 12px; }
+
+/* 인형 수정 화면의 사진 버튼 */
+.wide-btn.edit-photo {
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.wide-btn.edit-photo .thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  background: #FFE2BC;
+  border: 2px solid var(--line);
+  object-fit: cover;
+}
+
 .spend-total {
   margin: 28px 2px 12px;
   text-align: center;

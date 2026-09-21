@@ -27,8 +27,9 @@ const indexRail = document.getElementById('indexRail');
 const indexBubble = document.getElementById('indexBubble');
 
 const state = {
-  screen: 'home',   // home | categories | dolls | doll | search | checkout | spend | gwanmulSpend | settings | addDoll | memo
+  screen: 'home',   // home | categories | dolls | doll | search | checkout | spend | gwanmulSpend | settings | addDoll | editDoll | memo
   param: null,      // 카테고리 id 또는 인형 id
+  dollFrom: 'list', // 인형 상세로 들어온 곳: list | search
   viewMode: store.viewMode(),
   query: '',
   searchFrom: 'list',
@@ -69,13 +70,15 @@ function go(path) {
 // 시스템 뒤로가기가 앱을 바로 닫아버린다. 화면 부모를 직접 따라간다.
 function parentPath() {
   if (state.screen === 'doll') {
+    // 검색 결과에서 들어왔으면 그 결과 화면으로 돌려보낸다.
+    if (state.dollFrom === 'search') return 'search';
     const doll = store.doll(state.param);
     return doll ? `dolls/${doll.category}` : 'categories';
   }
   if (state.screen === 'dolls') return 'categories';
   if (state.screen === 'search') return state.searchFrom === 'home' ? '' : 'categories';
   if (state.screen === 'spend' || state.screen === 'gwanmulSpend') return 'checkout';
-  if (state.screen === 'addDoll') return 'settings';
+  if (state.screen === 'addDoll' || state.screen === 'editDoll') return 'settings';
   return '';
 }
 
@@ -124,7 +127,10 @@ function applyHash() {
   } else if (head === 'doll' && store.doll(param)) {
     state.screen = 'doll';
     state.param = param;
-  } else if (head === 'spend' && (param === 'large' || param === 'medium')) {
+  } else if (head === 'editDoll' && store.doll(param)) {
+    state.screen = 'editDoll';
+    state.param = param;
+  } else if (head === 'spend' && store.categoryName(param)) {
     state.screen = 'spend';
     state.param = param;
   } else if (['categories', 'search', 'checkout', 'gwanmulSpend', 'settings', 'addDoll', 'memo'].includes(head)) {
@@ -171,7 +177,7 @@ const GUIDE_PAGES = [
   },
   {
     title: '개수 세기',
-    body: '목록으로 보기 → 대형/중형/미니 → 인형을 고릅니다.\n위쪽 − / 숫자 / + 로 예비창고에서 진열대로 올린 개수를 적습니다. 누르는 즉시 저장됩니다.\n목록이 길면 오른쪽 가·나·다 막대를 누른 채 위아래로 끌어 보세요. 원하는 분류로 바로 넘어갑니다.',
+    body: '목록으로 보기 → 점보/빅 플러스/중형/미니 → 인형을 고릅니다.\n위쪽 − / 숫자 / + 로 예비창고에서 진열대로 올린 개수를 적습니다. 누르는 즉시 저장됩니다.\n목록이 길면 오른쪽 가·나·다 막대를 누른 채 위아래로 끌어 보세요. 원하는 분류로 바로 넘어갑니다.',
   },
   {
     title: '관물대와 사진',
@@ -179,7 +185,7 @@ const GUIDE_PAGES = [
   },
   {
     title: '진열 목록',
-    body: '메인에서 진열 목록을 누르면 오늘 숫자를 적었던 인형만 모아서 보여 줍니다.\n관물대 지출만 보기에서는 관물대 개수와 단가로 금액을 계산합니다.\n시트에 옮겨 적은 뒤 오른쪽 위 퇴근을 누르면 일반 진열과 관물대 숫자가 모두 0으로 돌아갑니다. 메모와 사진은 그대로입니다.',
+    body: '메인에서 진열 목록을 누르면 오늘 숫자를 적었던 인형만 모아서 보여 줍니다.\n위쪽 지출 보기 버튼들에서 점보·빅 플러스·중형은 진열 개수로, 관물대는 관물대 개수로 금액을 계산합니다.\n시트에 옮겨 적은 뒤 오른쪽 위 퇴근을 누르면 일반 진열과 관물대 숫자가 모두 0으로 돌아갑니다. 메모와 사진은 그대로입니다.',
   },
   {
     title: '설정 · 메모 · 도움말',
@@ -550,6 +556,12 @@ function wonLabel(value) {
   return `${Math.trunc(Number(value) || 0).toLocaleString('ko-KR')}원`;
 }
 
+// 인형 상세로 갈 때, 어느 화면에서 눌렀는지 기억해 둔다 (뒤로가기 목적지).
+function openDoll(dollId) {
+  state.dollFrom = state.screen === 'search' ? 'search' : 'list';
+  go(`doll/${dollId}`);
+}
+
 function dollRow(doll, subtitle) {
   const row = el('button', 'doll-row');
   row.append(thumbNode(doll.id, 'thumb'));
@@ -559,7 +571,7 @@ function dollRow(doll, subtitle) {
   if (subtitle) info.append(el('div', 'meta', subtitle));
   if (label) info.append(el('div', 'meta today', label));
   row.append(info);
-  row.addEventListener('click', () => go(`doll/${doll.id}`));
+  row.addEventListener('click', () => openDoll(doll.id));
   return row;
 }
 
@@ -570,7 +582,7 @@ function dollCard(doll) {
   card.append(el('div', 'name', doll.name));
   const label = countLabel(doll.id);
   card.append(el('div', 'meta today', label || ' '));
-  card.addEventListener('click', () => go(`doll/${doll.id}`));
+  card.addEventListener('click', () => openDoll(doll.id));
   return card;
 }
 
@@ -611,7 +623,8 @@ function renderSearch() {
 
   input.addEventListener('input', update);
   update();
-  input.focus();
+  // 검색 결과에서 인형을 보고 돌아온 경우에는 자판을 다시 올리지 않는다.
+  if (!state.query.trim()) input.focus();
 }
 
 /* ---------- 인형 상세 (개수 증감) ---------- */
@@ -693,13 +706,13 @@ function renderCheckout() {
 
   content.append(el('h2', 'screen-title', '오늘 진열한 인형'));
 
-  const largeBtn = el('button', 'wide-btn checkout-extra', '대형 지출 보기');
-  largeBtn.addEventListener('click', () => go('spend/large'));
-  content.append(largeBtn);
-
-  const mediumBtn = el('button', 'wide-btn checkout-extra', '중형 지출 보기');
-  mediumBtn.addEventListener('click', () => go('spend/medium'));
-  content.append(mediumBtn);
+  // 미니를 뺀 카테고리마다 지출 보기 버튼을 만든다.
+  for (const category of CATEGORIES) {
+    if (category.id === 'mini') continue;
+    const btn = el('button', 'wide-btn checkout-extra', `${category.name} 지출 보기`);
+    btn.addEventListener('click', () => go(`spend/${category.id}`));
+    content.append(btn);
+  }
 
   const gwanBtn = el('button', 'wide-btn checkout-extra', '관물대 지출 보기');
   gwanBtn.addEventListener('click', () => go('gwanmulSpend'));
@@ -813,7 +826,7 @@ function renderSettings() {
   add.addEventListener('click', () => go('addDoll'));
   content.append(add);
 
-  content.append(el('p', 'counter-note', '인형을 누르면 사진을 바꾸고, 단가는 바로 저장됩니다. 오른쪽 삭제로 목록에서 뺄 수 있습니다.'));
+  content.append(el('p', 'counter-note', '인형을 누르면 이름·카테고리·단가·개수를 고칠 수 있습니다. 오른쪽 칸에서 단가만 바로 바꿀 수도 있고, 삭제로 목록에서 뺄 수 있습니다.'));
 
   for (const category of CATEGORIES) {
     const dolls = store.dollsOf(category.id);
@@ -831,7 +844,7 @@ function renderSettings() {
       const pick = el('button', 'row-main');
       pick.append(thumbNode(doll.id, 'thumb'));
       pick.append(el('div', 'name', doll.name));
-      pick.addEventListener('click', () => pickImageFor(doll.id));
+      pick.addEventListener('click', () => go(`editDoll/${doll.id}`));
 
       const priceField = el('label', 'price-field');
       const priceInput = el('input', 'price-input');
@@ -862,6 +875,27 @@ function renderSettings() {
   }
 }
 
+function numberField(value) {
+  const input = el('input', 'text-input');
+  input.type = 'number';
+  input.inputMode = 'numeric';
+  input.min = '0';
+  input.value = String(value);
+  input.placeholder = '0';
+  return input;
+}
+
+function categorySelect(selectedId) {
+  const select = el('select', 'text-input');
+  for (const category of CATEGORIES) {
+    const option = el('option', null, category.name);
+    option.value = category.id;
+    if (category.id === selectedId) option.selected = true;
+    select.append(option);
+  }
+  return select;
+}
+
 function renderAddDoll() {
   content.append(el('h2', 'screen-title', '인형 추가'));
 
@@ -874,21 +908,11 @@ function renderAddDoll() {
   form.append(nameInput);
 
   form.append(el('label', 'field-label', '카테고리'));
-  const select = el('select', 'text-input');
-  for (const category of CATEGORIES) {
-    const option = el('option', null, category.name);
-    option.value = category.id;
-    select.append(option);
-  }
+  const select = categorySelect(null);
   form.append(select);
 
   form.append(el('label', 'field-label', '단가'));
-  const priceInput = el('input', 'text-input');
-  priceInput.type = 'number';
-  priceInput.inputMode = 'numeric';
-  priceInput.min = '0';
-  priceInput.value = '0';
-  priceInput.placeholder = '0';
+  const priceInput = numberField(0);
   form.append(priceInput);
 
   const submit = el('button', 'wide-btn primary', '추가하기');
@@ -899,10 +923,84 @@ function renderAddDoll() {
       nameInput.focus();
       return;
     }
+    if (store.nameTaken(name, select.value)) {
+      alert('그 카테고리에 같은 이름의 인형이 이미 있습니다.');
+      nameInput.focus();
+      return;
+    }
     store.addDoll(name, select.value, priceInput.value);
     goBack();
   });
   form.append(submit);
+
+  content.append(form);
+}
+
+function renderEditDoll() {
+  const doll = store.doll(state.param);
+  if (!doll) return;
+
+  content.append(el('h2', 'screen-title', '인형 수정'));
+
+  const photo = el('button', 'wide-btn edit-photo');
+  photo.append(thumbNode(doll.id, 'thumb'));
+  photo.append(el('span', null, store.image(doll.id) ? '사진 변경' : '사진 등록'));
+  photo.addEventListener('click', () => pickImageFor(doll.id));
+  content.append(photo);
+  content.append(el('p', 'counter-note', '사진은 고르는 즉시 저장됩니다. 아래 칸은 저장하기를 눌러야 바뀝니다.'));
+
+  const form = el('div', 'form');
+
+  form.append(el('label', 'field-label', '이름'));
+  const nameInput = el('input', 'text-input');
+  nameInput.type = 'text';
+  nameInput.value = doll.name;
+  form.append(nameInput);
+
+  form.append(el('label', 'field-label', '카테고리'));
+  const select = categorySelect(doll.category);
+  form.append(select);
+
+  form.append(el('label', 'field-label', '단가'));
+  const priceInput = numberField(store.price(doll.id));
+  form.append(priceInput);
+
+  form.append(el('label', 'field-label', '오늘 진열대로 올린 개수'));
+  const countInput = numberField(store.count(doll.id));
+  form.append(countInput);
+
+  form.append(el('label', 'field-label', '관물대에 넣은 개수'));
+  const gwanInput = numberField(store.gwanmulCount(doll.id));
+  form.append(gwanInput);
+
+  const submit = el('button', 'wide-btn primary', '저장하기');
+  submit.addEventListener('click', () => {
+    const name = nameInput.value.trim();
+    if (!name) {
+      alert('이름을 입력해 주세요.');
+      nameInput.focus();
+      return;
+    }
+    if (store.nameTaken(name, select.value, doll.id)) {
+      alert('그 카테고리에 같은 이름의 인형이 이미 있습니다.');
+      nameInput.focus();
+      return;
+    }
+    store.updateDoll(doll.id, { name, category: select.value, price: priceInput.value });
+    store.setCount(doll.id, countInput.value);
+    store.setGwanmulCount(doll.id, gwanInput.value);
+    goBack();
+  });
+  form.append(submit);
+
+  const remove = el('button', 'wide-btn danger', '이 인형 삭제');
+  remove.addEventListener('click', async () => {
+    const yes = await confirmBox(`'${doll.name}'을(를) 목록에서 지울까요?\n되돌릴 수 없습니다!`);
+    if (!yes) return;
+    store.removeDoll(doll.id);
+    goBack();
+  });
+  form.append(remove);
 
   content.append(form);
 }
@@ -950,6 +1048,7 @@ function render() {
   else if (state.screen === 'memo') renderMemo();
   else if (state.screen === 'settings') renderSettings();
   else if (state.screen === 'addDoll') renderAddDoll();
+  else if (state.screen === 'editDoll') renderEditDoll();
   else renderHome();
 
   restoreScroll();
