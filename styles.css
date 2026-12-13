@@ -63,12 +63,23 @@ button { cursor: pointer; }
 
 .topbar[hidden] { display: none; }
 
+.topbar-actions {
+  position: relative;
+  z-index: 1;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bar);
+  padding-left: 4px;
+}
+
 .topbar-title {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
   margin: 0;
-  max-width: 58%;
+  max-width: 46%;
   font-size: 17px;
   font-weight: 700;
   color: var(--accent);
@@ -79,10 +90,12 @@ button { cursor: pointer; }
 }
 
 .icon-btn {
+  position: relative;
+  z-index: 1;
   flex: 0 0 auto;
   width: 40px;
   height: 40px;
-  background: transparent;
+  background: var(--bar);
   border: 2px solid var(--accent);
   border-radius: 10px;
   color: var(--accent);
@@ -768,6 +781,8 @@ button.doll-row:active { background: var(--press); }
 }
 
 .wide-btn.checkout-extra { margin: 0 0 16px; }
+
+.settings-search { margin: 0 0 12px; }
 
 .wide-btn.danger { margin-top: 12px; }
 

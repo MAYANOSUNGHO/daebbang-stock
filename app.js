@@ -3,6 +3,7 @@ const topbar = document.getElementById('topbar');
 const bottombar = document.getElementById('bottombar');
 const backBtn = document.getElementById('backBtn');
 const searchBtn = document.getElementById('searchBtn');
+const copyBtn = document.getElementById('copyBtn');
 const finishBtn = document.getElementById('finishBtn');
 const homeBtn = document.getElementById('homeBtn');
 const fab = document.getElementById('fab');
@@ -33,6 +34,7 @@ const state = {
   viewMode: store.viewMode(),
   query: '',
   searchFrom: 'list',
+  settingsQuery: '',
 };
 
 /* ---------- 화면 이동 (file:// 에서도 되도록 주소 해시 사용) ---------- */
@@ -185,7 +187,7 @@ const GUIDE_PAGES = [
   },
   {
     title: '진열 목록',
-    body: '메인에서 진열 목록을 누르면 오늘 숫자를 적었던 인형만 모아서 보여 줍니다.\n위쪽 지출 보기 버튼들에서 점보·빅 플러스·중형은 진열 개수로, 관물대는 관물대 개수로 금액을 계산합니다.\n시트에 옮겨 적은 뒤 오른쪽 위 퇴근을 누르면 일반 진열과 관물대 숫자가 모두 0으로 돌아갑니다. 메모와 사진은 그대로입니다.',
+    body: '메인에서 진열 목록을 누르면 오늘 숫자를 적었던 인형만 모아서 보여 줍니다.\n위쪽 지출 보기 버튼들에서 점보·빅 플러스·중형은 진열 개수로, 관물대는 관물대 개수로 금액을 계산합니다.\n오른쪽 위 복사는 인형 이름과 총 나간 수를 한 줄씩 클립보드에 넣습니다. 퇴근을 누르면 일반 진열과 관물대 숫자가 모두 0으로 돌아갑니다. 메모와 사진은 그대로입니다.',
   },
   {
     title: '설정 · 메모 · 도움말',
@@ -741,6 +743,74 @@ function renderCheckout() {
   }
 }
 
+// 진열 목록을 '이름 : 총 나간 수' 한 줄씩으로 만든다. 화면과 같은 순서다.
+function checkoutCopyText() {
+  const lines = [];
+  for (const { items } of store.changedDolls()) {
+    for (const { doll, total } of items) {
+      lines.push(`${doll.name} : ${total}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+function copyWithSelection(text) {
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.style.position = 'fixed';
+  area.style.top = '0';
+  area.style.left = '0';
+  area.style.fontSize = '16px';
+  document.body.append(area);
+  area.focus();
+  area.select();
+  area.setSelectionRange(0, area.value.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
+  area.remove();
+  return ok;
+}
+
+async function copyCheckout() {
+  const text = checkoutCopyText();
+  if (!text) {
+    alert('오늘 기록된 인형이 없습니다.');
+    return;
+  }
+
+  const count = text.split('\n').length;
+  const done = `${count}개를 복사했습니다.`;
+  const nativeClip = window.Capacitor
+    && window.Capacitor.Plugins
+    && window.Capacitor.Plugins.Clipboard;
+
+  // 안드로이드 앱은 네이티브 복사를 먼저 쓴다. 웹은 브라우저 복사를 쓴다.
+  if (nativeClip && nativeClip.write) {
+    try {
+      await nativeClip.write({ string: text });
+      alert(done);
+      return;
+    } catch { /* 아래 방식으로 다시 시도 */ }
+  }
+
+  // 클릭 직후라야 되는 방식이므로, 비동기 복사보다 먼저 시도한다.
+  if (copyWithSelection(text)) {
+    alert(done);
+    return;
+  }
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      alert(done);
+      return;
+    } catch { /* 실패 안내 */ }
+  }
+
+  alert('복사에 실패했습니다.');
+}
+
 function renderSpendRows(items) {
   const list = el('div', 'doll-list');
   for (const { doll, qty, price, amount } of items) {
@@ -822,57 +892,81 @@ function renderMemo() {
 function renderSettings() {
   content.append(el('h2', 'screen-title', '설정'));
 
+  const search = el('input', 'text-input settings-search');
+  search.type = 'search';
+  search.placeholder = '인형 이름 검색';
+  search.autocomplete = 'off';
+  search.value = state.settingsQuery;
+  content.append(search);
+
   const add = el('button', 'wide-btn', '+ 인형 추가');
   add.addEventListener('click', () => go('addDoll'));
   content.append(add);
 
   content.append(el('p', 'counter-note', '인형을 누르면 이름·카테고리·단가·개수를 고칠 수 있습니다. 오른쪽 칸에서 단가만 바로 바꿀 수도 있고, 삭제로 목록에서 뺄 수 있습니다.'));
 
-  for (const category of CATEGORIES) {
-    const dolls = store.dollsOf(category.id);
-    content.append(el('h3', 'group-header', `${category.name} (${dolls.length}종)`));
+  const results = el('div');
+  content.append(results);
 
-    if (!dolls.length) {
-      content.append(el('p', 'empty small', '없음'));
-      continue;
-    }
+  const paint = () => {
+    results.innerHTML = '';
+    const query = state.settingsQuery.trim().toLowerCase();
+    let shown = 0;
 
-    const list = el('div', 'doll-list');
-    for (const doll of dolls) {
-      const row = el('div', 'doll-row static');
+    for (const category of CATEGORIES) {
+      const dolls = store.dollsOf(category.id)
+        .filter((doll) => !query || doll.name.toLowerCase().includes(query));
+      if (!dolls.length) continue;
+      shown += dolls.length;
+      results.append(el('h3', 'group-header', `${category.name} (${dolls.length}종)`));
 
-      const pick = el('button', 'row-main');
-      pick.append(thumbNode(doll.id, 'thumb'));
-      pick.append(el('div', 'name', doll.name));
-      pick.addEventListener('click', () => go(`editDoll/${doll.id}`));
+      const list = el('div', 'doll-list');
+      for (const doll of dolls) {
+        const row = el('div', 'doll-row static');
 
-      const priceField = el('label', 'price-field');
-      const priceInput = el('input', 'price-input');
-      priceInput.type = 'number';
-      priceInput.inputMode = 'numeric';
-      priceInput.min = '0';
-      priceInput.value = String(store.price(doll.id));
-      const savePrice = () => {
-        store.setPrice(doll.id, priceInput.value);
+        const pick = el('button', 'row-main');
+        pick.append(thumbNode(doll.id, 'thumb'));
+        pick.append(el('div', 'name', doll.name));
+        pick.addEventListener('click', () => go(`editDoll/${doll.id}`));
+
+        const priceField = el('label', 'price-field');
+        const priceInput = el('input', 'price-input');
+        priceInput.type = 'number';
+        priceInput.inputMode = 'numeric';
+        priceInput.min = '0';
         priceInput.value = String(store.price(doll.id));
-      };
-      priceInput.addEventListener('input', () => store.setPrice(doll.id, priceInput.value));
-      priceInput.addEventListener('blur', savePrice);
-      priceField.append(priceInput, el('span', 'unit', '원'));
+        const savePrice = () => {
+          store.setPrice(doll.id, priceInput.value);
+          priceInput.value = String(store.price(doll.id));
+        };
+        priceInput.addEventListener('input', () => store.setPrice(doll.id, priceInput.value));
+        priceInput.addEventListener('blur', savePrice);
+        priceField.append(priceInput, el('span', 'unit', '원'));
 
-      const remove = el('button', 'danger-btn', '삭제');
-      remove.addEventListener('click', async () => {
-        const yes = await confirmBox(`'${doll.name}'을(를) 목록에서 지울까요?\n되돌릴 수 없습니다!`);
-        if (!yes) return;
-        store.removeDoll(doll.id);
-        render();
-      });
+        const remove = el('button', 'danger-btn', '삭제');
+        remove.addEventListener('click', async () => {
+          const yes = await confirmBox(`'${doll.name}'을(를) 목록에서 지울까요?\n되돌릴 수 없습니다!`);
+          if (!yes) return;
+          store.removeDoll(doll.id);
+          render();
+        });
 
-      row.append(pick, priceField, remove);
-      list.append(row);
+        row.append(pick, priceField, remove);
+        list.append(row);
+      }
+      results.append(list);
     }
-    content.append(list);
-  }
+
+    if (!shown) {
+      results.append(el('p', 'empty', query ? '검색 결과가 없습니다.' : '등록된 인형이 없습니다.'));
+    }
+  };
+
+  search.addEventListener('input', () => {
+    state.settingsQuery = search.value;
+    paint();
+  });
+  paint();
 }
 
 function numberField(value) {
@@ -1021,6 +1115,7 @@ function render() {
   content.classList.toggle('home-content', isHome);
 
   searchBtn.hidden = !['categories', 'dolls', 'doll'].includes(state.screen);
+  copyBtn.hidden = state.screen !== 'checkout';
   finishBtn.hidden = state.screen !== 'checkout';
 
   // 우측 하단 버튼: 메인메뉴에서는 설정, 인형 목록에서는 보기 방식 전환
@@ -1062,6 +1157,7 @@ searchBtn.addEventListener('click', () => {
   state.searchFrom = 'list';
   go('search');
 });
+copyBtn.addEventListener('click', copyCheckout);
 finishBtn.addEventListener('click', doFinish);
 
 fab.addEventListener('click', () => {
